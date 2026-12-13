@@ -83,7 +83,7 @@ Email is the mail service used to send emails.
 
 ![CDMS Process Flow Diagram](./docs/images/kSynerX.drawio.png)
 
-## 3. Why choose this approach?
+## 4. Why choose this approach?
 - Kafka was chosen for its error recovery capabilities and future scalability. Message information can be tracked as needed because messages are not deleted after commit, unlike other message queues.
 
 - Redis was not chosen to store product information because the number of products is unpredictable, and too many would lead to memory issues.
