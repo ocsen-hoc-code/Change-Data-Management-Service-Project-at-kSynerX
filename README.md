@@ -6,6 +6,9 @@ The *Data Change Management Service (CDMS)* is a system that retrieves data from
 
 The system is built on the Apache Kafka platform for message management, ensuring high throughput, fault tolerance, and stability even in the event of a failure. It integrates Redis for temporary data storage (caching), supports user authentication via JWT, and performs whitelisting checks for webhooks. Amazon S3 is used to store client files, as well as uploaded files containing error information returned to them. Furthermore, a unique identifier `request_uuid` is used to track the processing lifecycle of each individual request.
 
+![CDMS Architecture Diagram](./docs/images/Architecture.drawio.png)
+
+
 ## 2. Components within the system
 ### 2.1 Mock Vietful Service
 The Vietful mock service is a mock API that uses the `Faker` library to generate sample data for testing data structures, based on Vietful's technical documentation. Because Vietful's product API lacks an `updated_at` field, making it impossible to determine if a product is the latest version, I added a `version` field to the data each time it's retrieved, with the value set to the current system date and time.
@@ -33,7 +36,7 @@ Create the SQL database in batches.
 
 If the product `partnerSKU` does not exist, add the new product.
 
-If the product `partnerSKU` already exists, update only if `version` is less than `datetime` and `data_hash` is different from the new encoded product information.
+If the product `partnerSKU` already exists, update only if `version` is less than `datetime` and `data_hash` is different from the new encoded product information. (Note that this will clock the transaction on the row, forcing other requests to wait to commit or rollback, and you should set a timeout for PostgreSQL)
 
 If the update/add process fails, it will retry 3 times. If all 3 attempts fail, it will log the process, copy the message to the error folder, skip SCHEDULE the message and copy it to a deadletter. then email it to the maintainer.
 
@@ -47,7 +50,7 @@ Group a maximum of 100 product rows to create a bulk SQL query to update the pro
 
 If the product `partnerSKU` does not exist, add a new product.
 
-If the product `partnerSKU` already exists, only update if `version` is less than `datetime` and `data_hash` is different from the newly encoded product information.
+If the product `partnerSKU` already exists, only update if `version` is less than `datetime` and `data_hash` is different from the newly encoded product information. (Note that this will clock the transaction on the row, forcing other requests to wait to commit or rollback, and you should set a timeout for PostgreSQL)
 
 If the update/add process fails, the system will retry 3 times. If all 3 attempts fail, the system will log the process, copy the product rows to the `uuid`-error.csv file along with the error, ignore the EXCEL message and copy it to the deadletter queue, then email the maintainer, email the client with the error file attached.
 
@@ -61,7 +64,7 @@ Create the SQL database in batches.
 
 If the product `partnerSKU` does not exist, add the new product.
 
-If the product `partnerSKU` already exists, update only if `version` is less than `datetime` and `data_hash` is different from the new encoded product information.
+If the product `partnerSKU` already exists, update only if `version` is less than `datetime` and `data_hash` is different from the new encoded product information. (Note that this will clock the transaction on the row, forcing other requests to wait to commit or rollback, and you should set a timeout for PostgreSQL)
 
 If the update/add process fails, it will retry 3 times. If all 3 attempts fail, it will log the process, copy the message to the error folder, skip HOOK the message and copy it to a deadletter. then email it to the maintainer.
 
@@ -80,3 +83,9 @@ Email is the mail service used to send emails.
 
 ![CDMS Process Flow Diagram](./docs/images/kSynerX.drawio.png)
 
+## 3. Why choose this approach?
+- Kafka was chosen for its error recovery capabilities and future scalability. Message information can be tracked as needed because messages are not deleted after commit, unlike other message queues.
+
+- Redis was not chosen to store product information because the number of products is unpredictable, and too many would lead to memory issues.
+
+- Why create time-based versions? Because it's impossible to determine the latest version of a product, we are forced to use data retrieval time, hook request creation time, and Excel file upload time.
